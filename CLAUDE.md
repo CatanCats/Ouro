@@ -13,7 +13,7 @@ Read this first. It sums up the project and where it stands so you don't have to
   - `sim.c` → WebAssembly (the whole simulation),
   - `app.js` (UI and main loop),
   - `render-gpu.js` (WebGPU) and `render-gl.js` (WebGL 2).
-- `versions/offline-64ed879.html` (11 Dec 2026, owner's request): the exact offline page live on 19 Nov at 12:24 (Brisbane), for a speed comparison; the offline start page links to it (`#oldVer`, "Test the 19 Nov 12:24 version"). Suspect for the slowdown since: the 13:31–13:35 leaderboard changes (mask fade, per-update scrollHeight check): both removed 11 Dec.
+- **Version in the P panel (11 Dec 2026, both pages):** last line "version YYYY-MM-DD · abcdef0": `build.sh` fills `__GAME_VERSION__` with the build date (Brisbane) and the first 7 hex of a sha256 of the game sources (sim.c, app.js, both renderers, sheet.js, both page templates, client.js), so it changes whenever the game changes. (A 19 Nov comparison copy, `versions/offline-64ed879.html`, and its start-page button were removed the same day.)
 - `index.html`: the **online** front page (on GitHub Pages it opens offline.html instead), built from `online/client/` (`client.js`, `online.html`) plus the same two renderers. It connects to the game server. With no server configured it shows no message and PLAY stays disabled; the "Play offline instead" link goes to `offline.html`.
 - `online/server/`: the game server, in Rust (tokio + axum WebSockets). `sim-server.c` is a copy of `src/sim.c` with the same rules, extended for many human players, and compiled natively by `build.rs`.
   - Protocol: documented at the top of `src/main.rs`, and mirrored in `online/client/client.js`.

@@ -223,7 +223,6 @@
     <div class="skins" id="skins" role="group" aria-label="Skin"></div>
     <button class="play" id="play">PLAY</button>
     <a class="mode" id="toOnline" href="./">← Play online with others</a>
-    <a class="mode" id="oldVer" href="versions/offline-64ed879.html" title="The exact version that was live on 19 Nov 2026 at 12:24, for a speed comparison">Test the 19 Nov 12:24 version →</a>
     <script>if (location.hostname.endsWith("github.io")) document.getElementById("toOnline").href = "https://br8t.com/ouro/"; // GitHub copy: the online game is on br8t.com</script>
     <a class="mode dl" id="dl" href="offline.html" download="ouro-offline.html">⬇ Download to play without internet</a>
     <div class="keys"><kbd>Mouse</kbd> steer · <kbd>Click</kbd>/<kbd>Space</kbd> boost<br><kbd>←</kbd><kbd>→</kbd> steer with keys · Touch: drag to steer, 2 fingers boost · <kbd>P</kbd> perf</div>
@@ -1676,7 +1675,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       let near = 0; for (let s = 1; s < NS; s++) near += snap[s * SN] && snap[s * SN + 6] ? 1 : 0;
       const gpu = R.gpuMs >= 0 ? `<b>${R.gpuMs.toFixed(2)} ms</b>` + (R.passMs ? " (" + R.passMs.map((v, i) => `${R.passNames[i]} ${v.toFixed(2)}`).join(" · ") + ")" : "") : R.canTime ? "…" : "n/a";
       perfEl.innerHTML = `<b>${Math.round(T.n / fpsAcc)}</b> fps · <b>${R.name}</b> · CPU/frame: sim <b>${a(T.sim)}</b> · prep <b>${a(T.prep)}</b> · draw <b>${a(T.gl)}</b> · dom <b>${a(T.hud)}</b> ms` +
-        `<br>GPU ${gpu}<br>${frameOut[0]} food slots (GPU-culled) · ${frameOut[1]} snakes drawn · full-detail bots <b>${near}</b> / ${NS - 1}` + ramLine() + benchTxt;
+        `<br>GPU ${gpu}<br>${frameOut[0]} food slots (GPU-culled) · ${frameOut[1]} snakes drawn · full-detail bots <b>${near}</b> / ${NS - 1}` + ramLine() + benchTxt + `<br>version <b>2026-12-11 · 4c72dc0</b>`;
       perfT = 0; fpsAcc = 0; T.sim = T.prep = T.gl = T.hud = T.n = 0;
     }
   }

@@ -15,6 +15,9 @@ if command -v "${WASM_OPT:-wasm-opt}" >/dev/null 2>&1; then
     --enable-mutable-globals --enable-nontrapping-float-to-int -o build/sim.wasm
 fi
 WASM_B64="$(base64 < build/sim.wasm | tr -d '\n')"
+# version shown in the P panel: build date (Brisbane) + a fingerprint of the game's sources, so it
+# changes whenever the game changes (and the same code always shows the same fingerprint)
+VERSION="$(TZ=Australia/Brisbane date +%Y-%m-%d) · $(cat src/sim.c src/app.js src/render-gl.js src/render-gpu.js src/sheet.js src/index.html online/client/client.js online/client/online.html | sha256sum | cut -c1-7)"
 
 # inline <template> <out>: each placeholder line /*__NAME__*/ becomes that file's contents
 inline() {
@@ -27,8 +30,8 @@ inline() {
     { print }' "$1" > "$2"
 }
 inline src/index.html offline.html src/app.js
-sed -i.bak "s|__WASM_BASE64__|$WASM_B64|" offline.html
+sed -i.bak "s|__WASM_BASE64__|$WASM_B64|; s|__GAME_VERSION__|$VERSION|" offline.html
 inline online/client/online.html index.html online/client/client.js
-sed -i.bak "s|__SERVER_URL__|${SERVER_URL:-__SERVER_URL__}|" index.html
+sed -i.bak "s|__SERVER_URL__|${SERVER_URL:-__SERVER_URL__}|; s|__GAME_VERSION__|$VERSION|" index.html
 rm -f offline.html.bak index.html.bak
-echo "sim.wasm $(wc -c < build/sim.wasm) B -> offline.html $(wc -c < offline.html) B · online index.html $(wc -c < index.html) B"
+echo "version $VERSION · sim.wasm $(wc -c < build/sim.wasm) B -> offline.html $(wc -c < offline.html) B · online index.html $(wc -c < index.html) B"
