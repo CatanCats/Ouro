@@ -108,20 +108,20 @@ impl Sim {
                     2 SNAP  u32 tick, u8 you (255 none), u8 spectate, u8 flags (1 = reset), u16 your kills,
                           u8 last input seq received, u8 steps since it was received, u8 n, snakes, u16 m, food
                         snake: u8 slot, u8 flags (1 boost, 2 human, 4 full body, 8 absolute head, 16 size follows), then
-                          full body:  u8 skin, u8 tier, i16 x, i16 y (head, Q1), u16 mass*4, u16 count,
-                                      i16 x, i16 y (oldest point), count-1 x (i8 dx, i8 dy) (Q1 steps to the next point)
-                          otherwise:  i8 dx, i8 dy (head moved, Q1), or i16 x, i16 y with flag 8; u16 mass*4 with flag 16
+                          full body:  u8 skin, u8 tier, i16 x, i16 y (head, Q2), u16 mass*4, u16 count,
+                                      i16 x, i16 y (oldest point), count-1 x (i8 dx, i8 dy) (Q2 steps to the next point)
+                          otherwise:  i8 dx, i8 dy (head moved, Q2), or i16 x, i16 y with flag 8; u16 mass*4 with flag 16
                           then, flag 32 (time-aligned pages only): heading, steering target (angles from -pi, u16 in
                           65536ths of a turn for pages that sent 3, else u8 in 256ths), sent when either changed: the page carries the snake on with the
                           simulation's own turning rule, as splix.io sends directions rather than guessing them
                           Only the head and size are sent: the client lays the body points itself, the way the
                           simulation does (a point every `spacing` along the head's path).
-                        food:  u16 slot | 0x8000 = added/changed: i16 x, i16 y (Q1, half units), u8 value, u8 skin (+128: just
+                        food:  u16 slot | 0x8000 = added/changed: i16 x, i16 y (Q2, quarter units), u8 value, u8 skin (+128: just
                                spawned, fades in); u16 slot alone = gone
                     3 BOARD u16 alive, u16 yourRank, u8 k, k x (u8 slot, u8 tier, u8 skin, u8 human, f32 mass)
                     4 NAME  u8 slot, u8 len, name
                     5 DEATH u8 killer (255 = world edge), u16 kills, f32 mass,
-                          u32 tick, i16 x, i16 y (Q1): the head and step at the crash (the first hit), for the page's picture
+                          u32 tick, i16 x, i16 y (Q2): the head and step at the crash (the first hit), for the page's picture
                     6 MINI  u16 k, k x (u8 slot, u8 x, u8 y (0..255 across the world), u8 skin (0..127), u8 size)
                     7 FULL  (server full)
                     8 PONG  u8 id
@@ -142,8 +142,8 @@ fn snap_every() -> u32 {
 /// Pages that don't send it: the old fixed 4 + half a snapshot interval.
 fn lag_steps(rtt_ms: u16, interp10: u8, ahead10: u8) -> f32 { if rtt_ms == 0 { 0. } else { (rtt_ms as f32 * 0.06 + if interp10 > 0 { interp10 as f32 / 10. } else { 5. } - ahead10 as f32 / 10.).max(0.) } }
 
-/// World units to 16-bit fixed point (half units), the trail's own format.
-#[inline] fn q1(v: f32) -> i16 { (v * 2.).round().clamp(-32767., 32767.) as i16 } // half units, as the sim stores them
+/// World units to 16-bit fixed point (quarter units), the trail's own format.
+#[inline] fn q2(v: f32) -> i16 { (v * 4.).round().clamp(-32767., 32767.) as i16 } // quarter units, as the sim stores them
 
 struct Out(Vec<u8>);
 impl Out {
@@ -163,7 +163,7 @@ struct Client {
     last: (f32, f32, f32), // last camera (x, y, half height) while alive
     sent_pc: Vec<u32>,     // per snake: trail points this client has up to (0 = it doesn't have the snake)
     sent_from: Vec<u32>,   // per snake: the oldest trail point it has
-    sent_head: Vec<(i16, i16, u16)>, // per snake: the head (Q1) and mass*4 it was last sent
+    sent_head: Vec<(i16, i16, u16)>, // per snake: the head (Q2) and mass*4 it was last sent
     sent_aim: Vec<(u16, u16)>, // per snake: the heading and steering target it was last sent (flag 32)
     rect: Rect,            // food sectors this client is subscribed to (its view)
     pend: Vec<u8>,         // food changes in those sectors since the last snapshot
@@ -378,7 +378,7 @@ fn shared_snakes(sim: &Sim, out: &mut Vec<SnakeOut>, live: &mut Vec<u8>) {
         let p = sim.p(s);
         if p.alive != 0 { live.push(s as u8); } // each snapshot looks at these only
         out.push(SnakeOut { hx: p.hx, hy: p.hy, reach: p.n as f32 * p.spacing + p.r * 2. + 50., pc: p.pc, n: p.n,
-                            qx: q1(p.hx), qy: q1(p.hy), m4: (p.mass * 4.).round().min(65535.) as u16,
+                            qx: q2(p.hx), qy: q2(p.hy), m4: (p.mass * 4.).round().min(65535.) as u16,
                             flags: p.boost as u8 | if p.human != 0 { 2 } else { 0 }, skin: p.skin as u8, tier: p.tier as u8, aim: (a16(p.ang), a16(p.tang)) });
     }
 }
@@ -506,7 +506,7 @@ impl Game {
             let mut o = Out(Vec::new());
             let mut pose = [0f32; 3]; unsafe { sim_death_pose(c.slot, pose.as_mut_ptr()) };
             o.u8(5); o.u8(if kb >= 0 { kb as u8 } else { 255 }); o.u16(p.kills.min(65535) as u16); o.f32(p.mass);
-            o.u32(pose[2] as u32); o.i16(q1(pose[0])); o.i16(q1(pose[1]));
+            o.u32(pose[2] as u32); o.i16(q2(pose[0])); o.i16(q2(pose[1]));
             Self::send(c, o.0);
         }
         self.spec_t += 1. / 60.;
@@ -589,7 +589,7 @@ impl FoodIndex {
     #[inline] fn sec_x(x: f32, wr: f32) -> i32 { (((x + wr) / SEC) as i32).clamp(0, NSEC - 1) }
     #[inline] fn sector(w: u64, wr: f32) -> u16 {
         if (w >> 32) as u8 == 0 { return NONE; } // value 0: empty slot
-        let (x, y) = (w as u16 as i16 as f32 * 0.5, (w >> 16) as u16 as i16 as f32 * 0.5);
+        let (x, y) = (w as u16 as i16 as f32 * 0.25, (w >> 16) as u16 as i16 as f32 * 0.25);
         (Self::sec_x(y, wr) * NSEC + Self::sec_x(x, wr)) as u16
     }
     /// Client `id` now covers `new` instead of `old`: update the sector subscriber lists.
