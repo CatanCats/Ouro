@@ -316,14 +316,12 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   // past it are cut off), the bottom-left corner both. The board is pinned top-right, so
   // dragging left/down grows it. × folds it to its title bar (▾ opens it). All remembered.
   const lbOl = $("lb"), lbX = $("lbX");
-  // free drag (follows the pointer, no snapping); 0: fit the content. A name cut by the bottom
-  // edge fades out (class "cut") instead of ending in a hard strip
+  // free drag (follows the pointer, no snapping); 0: fit the content
   let lbW = parseFloat(store.get("serpent.lbw")) || 0, lbH = parseFloat(store.get("serpent.lbh")) || 0;
   if (!lbH && parseInt(store.get("serpent.lbrows")) > 0) lbH = parseInt(store.get("serpent.lbrows")) * 22; // a row count saved by the 19 Nov version
   const applyLbSize = () => {
     boardEl.style.width = lbW ? lbW + "px" : ""; lbOl.style.maxHeight = lbH ? lbH + "px" : "";
     boardEl.classList.toggle("sized", !!(lbW || lbH));
-    lbOl.classList.toggle("cut", !!lbH && lbOl.scrollHeight > lbOl.clientHeight + 1);
     // made narrow by hand: the level badges shrink to one coloured letter, then go, so the room shows names
     boardEl.classList.toggle("tgS", lbW > 0 && lbW < 250); boardEl.classList.toggle("tgX", lbW > 0 && lbW < 190);
   };
@@ -354,7 +352,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       const tag = s === 0 ? `<span class="tg you" data-l="YOU" data-s="Y"></span>` : `<span class="tg t${t}" title="${TIERS[t]}" data-l="${TIERS[t]}" data-s="${TIERS[t][0]}"></span>`;
       html += `<li class="${s === 0 ? "me" : ""}"><span class="n">${i + 1}</span><span class="dot" style="background:${SKINS[snap[b + 4]][0]}"></span><span class="nm">${esc(s === 0 ? playerName() : names[s])}</span>${tag}<span class="sc">${Math.floor(snap[b + 3] * 10)}</span></li>`;
     }
-    if (html !== lastLb) { lbEl.innerHTML = html; lastLb = html; if (lbH) applyLbSize(); }
+    if (html !== lastLb) { lbEl.innerHTML = html; lastLb = html; }
     // keep label atlas slots in sync (bots change level when they respawn)
     for (let s = 0; s < NS; s++) {
       const key = s === 0 ? "p:" + playerName() : snap[s * SN] ? "t" + snap[s * SN + 5] : slotKey[s];
