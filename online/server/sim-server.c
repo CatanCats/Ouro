@@ -22,12 +22,12 @@ typedef unsigned char u8;
 #define RMASK (RING - 1)
 #define MAXSEG (RING - 1)
 #define MAXF 32768       /* food pellets (around every player) */
-#define WR 4000.f         /* world radius (the original size, 11 Dec 2026, owner's request; as offline) */
+#define WR 8000.f         /* world radius (online: the smaller world again, as before the 16000 one; offline keeps 16000) */
 #define CELL 100.f       /* spatial hash cell size (>= max query radius) */
-#define GN 80            /* grid cells per side: 2*WR/CELL */
+#define GN 160           /* grid cells per side: 2*WR/CELL */
 #define GC (GN * GN)
 #define MC 32.f          /* owner-map cell */
-#define MN 256           /* owner-map cells per side: covers the whole world (2*WR/MC = 250) */
+#define MN 512           /* owner-map cells per side: covers the whole world (2*WR/MC) */
 #define NODES (MAXS * RING) /* body grid: one fixed node per trail slot */
 #define REBUILD 32       /* steps between food tidy-ups */
 
@@ -80,7 +80,7 @@ typedef struct {
 } Snake;
 
 static Snake S[MAXS];
-/* trail, fixed point (Q2), interleaved x,y: a byte copy goes to the GPU */
+/* trail, fixed point (Q1), interleaved x,y: a byte copy goes to the GPU */
 static short tr[MAXS][RING][2];
 static i32 NS = 40;
 
@@ -199,9 +199,9 @@ static i32 cellOf(float x, float y) { return cellX(y) * GN + cellX(x); }
   for (i32 gy_ = cellX((y) - (R)), gy1_ = cellX((y) + (R)), gx0_ = cellX((x) - (R)), gx1_ = cellX((x) + (R)); gy_ <= gy1_; gy_++) \
     for (i32 gx_ = gx0_, c; gx_ <= gx1_ && (c = gy_ * GN + gx_, 1); gx_++)
 
-/* fixed point Q2: +-8191 units at 0.25 precision (sub-pixel at normal zoom; the world is 8000 across) */
-static short fix(float v) { v *= 4.f; v += v >= 0 ? 0.5f : -0.5f; return (short)(v > 32767.f ? 32767.f : v < -32767.f ? -32767.f : v); }
-#define UQ(v) ((float)(v) * 0.25f)
+/* fixed point Q1: +-16383 units at 0.5 precision (about a pixel at normal zoom; the world is 16000 across) */
+static short fix(float v) { v *= 2.f; v += v >= 0 ? 0.5f : -0.5f; return (short)(v > 32767.f ? 32767.f : v < -32767.f ? -32767.f : v); }
+#define UQ(v) ((float)(v) * 0.5f)
 /* trail point j (0 = newest) */
 #define TX(s, j) UQ(tr[s][(S[s].pc - 1u - (u32)(j)) & RMASK][0])
 #define TY(s, j) UQ(tr[s][(S[s].pc - 1u - (u32)(j)) & RMASK][1])
@@ -212,15 +212,15 @@ static i32 segsFor(float m) { i32 n = 14 + (i32)(3.6f * sqrtf_(m)); return n > M
 
 /* ---------- spatial hash ---------- */
 /* Link trail point pc of snake s into the body grid and the danger map. Integer
-   maths straight on the 16-bit point (Q2: quarter units). */
+   maths straight on the 16-bit point (Q1: half units). */
 static void segLink(i32 s, u32 pc) {
   i32 node = s * RING + (i32)(pc & RMASK);
   i32 xq = tr[s][pc & RMASK][0], yq = tr[s][pc & RMASK][1];
-  i32 mx = (xq - (i32)omX0 * 4) >> 7, my = (yq - (i32)omY0 * 4) >> 7; /* danger-map cell: 32 units = 128 Q2 */
+  i32 mx = (xq - (i32)omX0 * 2) >> 6, my = (yq - (i32)omY0 * 2) >> 6; /* danger-map cell: 32 units = 64 Q1 */
   /* only points inside the window around the player matter: nothing far away is
      ever collision-tested (far snakes use the statistical model) */
   if ((u32)mx >= MN || (u32)my >= MN) { gCell[node] = -1; return; }
-  i32 gx = (xq + (i32)(WR * 4.f)) / (i32)(CELL * 4.f), gy = (yq + (i32)(WR * 4.f)) / (i32)(CELL * 4.f);
+  i32 gx = (xq + (i32)(WR * 2.f)) / (i32)(CELL * 2.f), gy = (yq + (i32)(WR * 2.f)) / (i32)(CELL * 2.f);
   gx = gx < 0 ? 0 : gx >= GN ? GN - 1 : gx; gy = gy < 0 ? 0 : gy >= GN ? GN - 1 : gy;
   i32 cell = gy * GN + gx, h = gHead[cell];
   gCell[node] = cell; gPrev[node] = -1; gNext[node] = h;

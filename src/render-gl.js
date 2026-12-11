@@ -11,7 +11,7 @@ const FLOOR_RIM_COL = [.62, .17, .25];         // the world's edge: a thin red l
 // Honeycomb DOTS (one at each hex corner, 2 CSS px square): ~17x fewer pixels than lines, so
 // they can be brighter, and their colour tells where you are (free: worked out per dot).
 const FLOOR_DOT = [.21, .25, .37];             // dots: well lighter than the floor
-const FLOOR_DOT_EDGE = [.52, .14, .18];        // the outer 20% of the world radius (1600 units at 8000): turning red
+const FLOOR_DOT_EDGE = [.52, .14, .18];        // the last 1600 units before the edge: turning red
 const FOOD_GLOW = "1.7";                        // food halo radius, in pellet radii
 const FLOOR_RING_SEG = 128;                    // segments of each ring, spread over the part of the edge in view only
 const FLOOR_RING_SPAN = 1000;                  // landmark: every this many units from the middle, a circle of brighter dots
@@ -114,7 +114,7 @@ function createGL(canvas, E) {
     gl_Position=vec4(c.x,-c.y,0,1);
     float d=length(P), WR=uResWR.z;
     vec3 col=vec3(${FLOOR_DOT.join(",")});
-    col=mix(col, vec3(${FLOOR_DOT_EDGE.join(",")}), smoothstep(WR*.8,WR*.975,d));
+    col=mix(col, vec3(${FLOOR_DOT_EDGE.join(",")}), smoothstep(WR-1600.,WR-200.,d));
     // detail, free (per vertex, no extra pixels): each dot its own brightness, and a dotted
     // circle every FLOOR_RING_SPAN units from the middle (how far in you are)
     float h=fract(sin(dot(floor(P),vec2(12.9898,78.233)))*43758.5453);
@@ -131,7 +131,7 @@ function createGL(canvas, E) {
   const VS = `#version 300 es
   ${FRAME}
   ${PAL}
-  uniform highp usampler2D uFood;                         // pellets: x, y (Q2, as u16) | value | skin<<8 | born (u16)
+  uniform highp usampler2D uFood;                         // pellets: x, y (Q1, as u16) | value | skin<<8 | born (u16)
   out vec2 vL; out float vR; flat out uvec4 vI; flat out vec3 vC;
   // ONE plain draw, 6 vertices per pellet (tiny instances run badly, as the floor dots did).
   // The list holds the pellets of the cells in view; the rest of the margin is culled here.
@@ -140,7 +140,7 @@ function createGL(canvas, E) {
     uvec4 fw=texelFetch(uFood, ivec2(fi&1023, fi>>10), 0);
     ivec2 aP=ivec2((int(fw.x)<<16)>>16, (int(fw.y)<<16)>>16);
     uvec4 aB=uvec4(fw.z&255u, fw.z>>8, fw.w&255u, fw.w>>8);
-    vec2 p=vec2(aP)*.25, c0=p-uCamHalf.xy; float r=min(3.5+sqrt(float(aB.x)/16.)*2.6,15.);
+    vec2 p=vec2(aP)*.5, c0=p-uCamHalf.xy; float r=min(3.5+sqrt(float(aB.x)/16.)*2.6,15.);
     if(aB.x==0u || any(greaterThan(abs(c0),uCamHalf.zw+r*${FOOD_GLOW}+uPxTime.x*1.5))){ gl_Position=vec4(2,2,2,1); return; }
     vec2 q = vec2((k==1||k==4||k==5)?1.:-1., (k==2||k==3||k==5)?1.:-1.); // 2 triangles
     bool tiny = r/uPxTime.x < 1.6;                          // pellet under ~1.6 px: no halo
@@ -185,7 +185,7 @@ function createGL(canvas, E) {
   layout(location=2) in uvec4 aH2; // row, newest trail index, segments, skin|flags<<8
   out float vT, vV; out vec2 vDir; flat out uint vFl; flat out float vR, vNl; flat out vec3 vCA, vCB;
   const float CR=1./.42;
-  vec2 T(int k){ return vec2(texelFetch(uTrail, ivec2((int(aH2.y)-k)&${RING - 1}, int(aH2.x)), 0).rg)*.25; }
+  vec2 T(int k){ return vec2(texelFetch(uTrail, ivec2((int(aH2.y)-k)&${RING - 1}, int(aH2.x)), 0).rg)*.5; }
   vec2 fwd(){ return vec2(cos(aH1.z),sin(aH1.z)); }
   // Strip order: tail cap, body samples tail->head, head, head cap. All snakes share
   // one instanced draw sized for the longest, so spare vertices must be nearly free:
