@@ -2075,18 +2075,42 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   });
   // a double click on any edge goes back to fitting the content
   for (const h of boardEl.querySelectorAll("[data-rs]")) h.addEventListener("dblclick", () => { lbW = lbH = 0; applyLbSize(); store.set("serpent.lbw", 0); store.set("serpent.lbrows", 0); store.set("serpent.lbh", 0); });
-  let lastLb = "";
+
+  // The leaderboard is built ONCE (10 rows); updates change only what changed (a score, a
+  // name, a colour) instead of rebuilding the list as HTML 4 times a second.
+  const lbRowEls = [];
+  for (let i = 0; i < 10; i++) {
+    const li = document.createElement("li"), mk = (c) => { const e = document.createElement("span"); e.className = c; li.appendChild(e); return e; };
+    const n = mk("n"); n.textContent = i + 1;
+    lbRowEls.push({ li, dot: mk("dot"), nm: mk("nm"), tg: mk("tg"), sc: mk("sc"), v: {} });
+    li.style.display = "none"; lbEl.appendChild(li);
+  }
+  const lbRow = (i, me, color, name, tag, l, sh, title, score) => {
+    const r = lbRowEls[i], v = r.v;
+    if (!v.on) { v.on = 1; r.li.style.display = ""; }
+    if (v.me !== me) { v.me = me; r.li.className = me ? "me" : ""; }
+    if (v.c !== color) { v.c = color; r.dot.style.background = color; }
+    if (v.n !== name) { v.n = name; r.nm.textContent = name; }
+    if (v.t !== tag) { v.t = tag; r.tg.className = "tg " + tag; r.tg.dataset.l = l; r.tg.dataset.s = sh; r.tg.title = title; }
+    if (v.s !== score) { v.s = score; r.sc.textContent = score; }
+  };
+  const lbHideFrom = (k) => { for (let i = k; i < 10; i++) { const r = lbRowEls[i]; if (r.v.on) { r.v.on = 0; r.li.style.display = "none"; } } };
+  const slotT = new Int16Array(NS).fill(-1); // level each bot's name label was drawn with
   function updateHud() {
-    let html = "";
+    let k = 0;
     board.top.forEach(([s, t, sk, hu, m], i) => {
-      const tag = s === me ? `<span class="tg you" data-l="YOU" data-s="Y"></span>` : hu ? `<span class="tg pl" data-l="PLAYER" data-s="P"></span>` : `<span class="tg t${t}" title="${TIERS[t]}" data-l="${TIERS[t]}" data-s="${TIERS[t][0]}"></span>`;
-      html += `<li class="${s === me ? "me" : ""}"><span class="n">${i + 1}</span><span class="dot" style="background:${SKINS[sk & 127][0]}"></span><span class="nm">${esc(s === me ? playerName() : hu ? pnames[s] || "Player" : botName(s))}</span>${tag}<span class="sc">${Math.floor(m * 10)}</span></li>`;
+      const col = SKINS[sk & 127][0], sc = Math.floor(m * 10);
+      if (s === me) lbRow(i, true, col, playerName(), "you", "YOU", "Y", "", sc);
+      else if (hu) lbRow(i, false, col, pnames[s] || "Player", "pl", "PLAYER", "P", "", sc);
+      else lbRow(i, false, col, botName(s), "t" + t, TIERS[t], TIERS[t][0], TIERS[t], sc);
+      k = i + 1;
     });
-    if (html !== lastLb) { lbEl.innerHTML = html; lastLb = html; }
+    lbHideFrom(k);
     for (let s = 0; s < NS; s++) {
       if (!alive[s]) continue;
-      const key = human[s] ? "p:" + (s === me ? playerName() : pnames[s]) : "t" + tier[s];
-      if (key !== slotKey[s]) drawSlot(s, key);
+      if (human[s]) { const key = "p:" + (s === me ? playerName() : pnames[s]); if (key !== slotKey[s]) drawSlot(s, key); continue; }
+      const t = tier[s]; // bots: numbers, no strings
+      if (t !== slotT[s] || !slotKey[s] || slotKey[s][0] === "p") { slotT[s] = t; drawSlot(s, "t" + t); }
     }
     if (connected && state === "menu") {
       let players = 0; for (const e of miniList) players += human[e[0]] || pnames[e[0]] ? 1 : 0;
@@ -2336,7 +2360,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   function frame(now) {
     requestAnimationFrame(frame);
     const playing = state === "play";
-    if (!playing && now - last < 30) return; // menu / game over: ~30 fps is plenty
+    if (!playing && now - last < 45) return; // menu / game over: ~20 fps (every 3rd frame at 60 Hz) is plenty behind the menu
     const dt = Math.min((now - last) / 1000, 0.25); last = now;
     if (playing) {
       // Keys steer relative to where your snake is heading NOW (the prediction): aim a little to
@@ -2409,7 +2433,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         const gpu = R.gpuMs >= 0 ? `<b>${R.gpuMs.toFixed(2)} ms</b>` + (R.passMs ? " (" + R.passMs.map((v, i) => `${R.passNames[i]} ${v.toFixed(2)}`).join(" · ") + ")" : "") : R.canTime ? "…" : "n/a";
         const age = lastSnapAt ? Math.round(now - lastSnapAt) : -1;
         perfEl.innerHTML = `<b>${Math.round(fpsN / perfT)}</b> fps · <b>${R.name}</b> · online · CPU/frame: prep <b>${(prepMs / fpsN).toFixed(2)}</b> · draw <b>${(drawMs / fpsN).toFixed(2)}</b> ms` +
-          `<br>GPU ${gpu}<br>${foodHigh} food slots · ${frameOut[1]} snakes drawn · ping <b>${Math.round(rttMs)} ms</b> · smoothing <b>${Math.round(interpT * 1000 / 60)} ms</b> · download <b>${(bytesIn / perfT / 1024).toFixed(1)} KB/s</b> · last update ${age} ms ago` + ramLine() + `<br>version <b>2026-12-11 · 4c72dc0</b>`;
+          `<br>GPU ${gpu}<br>${foodHigh} food slots · ${frameOut[1]} snakes drawn · ping <b>${Math.round(rttMs)} ms</b> · smoothing <b>${Math.round(interpT * 1000 / 60)} ms</b> · download <b>${(bytesIn / perfT / 1024).toFixed(1)} KB/s</b> · last update ${age} ms ago` + ramLine() + `<br>version <b>2026-12-11 · 9bba1e1</b>`;
       }
       perfT = 0; fpsN = 0; prepMs = drawMs = 0; bytesIn = 0;
     }

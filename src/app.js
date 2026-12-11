@@ -343,20 +343,41 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   // a double click on any edge goes back to fitting the content
   for (const h of boardEl.querySelectorAll("[data-rs]")) h.addEventListener("dblclick", () => { lbW = lbH = 0; applyLbSize(); store.set("serpent.lbw", 0); store.set("serpent.lbrows", 0); store.set("serpent.lbh", 0); });
   const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  let lastMass = 10, lastLb = "";
+  let lastMass = 10;
+  // The leaderboard is built ONCE (10 rows); updates change only what changed (a score, a
+  // name, a colour) instead of rebuilding the list as HTML 4 times a second.
+  const lbRowEls = [];
+  for (let i = 0; i < 10; i++) {
+    const li = document.createElement("li"), mk = (c) => { const e = document.createElement("span"); e.className = c; li.appendChild(e); return e; };
+    const n = mk("n"); n.textContent = i + 1;
+    lbRowEls.push({ li, dot: mk("dot"), nm: mk("nm"), tg: mk("tg"), sc: mk("sc"), v: {} });
+    li.style.display = "none"; lbEl.appendChild(li);
+  }
+  const lbRow = (i, me, color, name, tag, l, sh, title, score) => {
+    const r = lbRowEls[i], v = r.v;
+    if (!v.on) { v.on = 1; r.li.style.display = ""; }
+    if (v.me !== me) { v.me = me; r.li.className = me ? "me" : ""; }
+    if (v.c !== color) { v.c = color; r.dot.style.background = color; }
+    if (v.n !== name) { v.n = name; r.nm.textContent = name; }
+    if (v.t !== tag) { v.t = tag; r.tg.className = "tg " + tag; r.tg.dataset.l = l; r.tg.dataset.s = sh; r.tg.title = title; }
+    if (v.s !== score) { v.s = score; r.sc.textContent = score; }
+  };
+  const lbHideFrom = (k) => { for (let i = k; i < 10; i++) { const r = lbRowEls[i]; if (r.v.on) { r.v.on = 0; r.li.style.display = "none"; } } };
+  const slotT = new Int16Array(NS).fill(-1); // level each bot's name label was drawn with
   function updateHud() {
     W.rankPrep(); // fills lb: [alive, player rank, top 10 ids...]
-    let html = "";
-    for (let i = 0; i < 10 && lb[2 + i] >= 0; i++) {
+    let i = 0;
+    for (; i < 10 && lb[2 + i] >= 0; i++) {
       const s = lb[2 + i], b = s * SN, t = snap[b + 5];
-      const tag = s === 0 ? `<span class="tg you" data-l="YOU" data-s="Y"></span>` : `<span class="tg t${t}" title="${TIERS[t]}" data-l="${TIERS[t]}" data-s="${TIERS[t][0]}"></span>`;
-      html += `<li class="${s === 0 ? "me" : ""}"><span class="n">${i + 1}</span><span class="dot" style="background:${SKINS[snap[b + 4]][0]}"></span><span class="nm">${esc(s === 0 ? playerName() : names[s])}</span>${tag}<span class="sc">${Math.floor(snap[b + 3] * 10)}</span></li>`;
+      if (s === 0) lbRow(i, true, SKINS[snap[b + 4]][0], playerName(), "you", "YOU", "Y", "", Math.floor(snap[b + 3] * 10));
+      else lbRow(i, false, SKINS[snap[b + 4]][0], names[s], "t" + t, TIERS[t], TIERS[t][0], TIERS[t], Math.floor(snap[b + 3] * 10));
     }
-    if (html !== lastLb) { lbEl.innerHTML = html; lastLb = html; }
-    // keep label atlas slots in sync (bots change level when they respawn)
-    for (let s = 0; s < NS; s++) {
-      const key = s === 0 ? "p:" + playerName() : snap[s * SN] ? "t" + snap[s * SN + 5] : slotKey[s];
-      if (key !== slotKey[s]) drawSlot(s, key);
+    lbHideFrom(i);
+    // keep label atlas slots in sync (bots change level when they respawn): numbers, no strings
+    const pk = "p:" + playerName(); if (pk !== slotKey[0]) drawSlot(0, pk);
+    for (let s = 1; s < NS; s++) {
+      const t = snap[s * SN] ? snap[s * SN + 5] : -1;
+      if (t >= 0 && (t !== slotT[s] || !slotKey[s])) { slotT[s] = t; drawSlot(s, "t" + t); }
     }
     if (state !== "play") return;
     $("len").textContent = Math.floor(snap[3] * 10);
@@ -407,7 +428,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   function frame(now) {
     requestAnimationFrame(frame);
     const playing = state === "play";
-    if (!playing && now - last < 30) return; // menu / game-over: ~30 fps is plenty
+    if (!playing && now - last < 45) return; // menu / game-over: ~20 fps (every 3rd frame at 60 Hz) is plenty behind the menu
     const dt = Math.min((now - last) / 1000, 0.25); last = now;
     if (playing) {
       // Keys steer relative to where the snake is heading NOW: aim a little to that side
