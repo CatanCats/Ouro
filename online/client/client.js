@@ -175,7 +175,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   addEventListener("resize", resize);
 
   /* ---------------- mirror of what the server told us ---------------- */
-  let WR = 8000, me = -1, spectate = 1;
+  let WR = 4000, me = -1, spectate = 1;
   const alive = new Uint8Array(NS), skin = new Uint8Array(NS), tier = new Uint8Array(NS), human = new Uint8Array(NS), boost = new Uint8Array(NS);
   const segN = new Uint16Array(NS), pcOf = new Uint32Array(NS), mass = new Float32Array(NS), kills = new Uint16Array(NS);
   const hist = Array.from({ length: NS }, () => []); // [{t, x, y, a}] newest last
@@ -186,14 +186,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const segsFor = (m) => Math.min(14 + Math.floor(3.6 * Math.sqrt(m)), RING - 1);
   const angOf = new Float32Array(NS);
   const aimH = new Float32Array(NS), aimT = new Float32Array(NS), aimOk = new Uint8Array(NS); // heading and steering target from the server (flag 32)
-  const fixq = (v) => { v *= 2; return Math.max(-32767, Math.min(32767, Math.trunc(v + (v >= 0 ? 0.5 : -0.5)))); }; // as sim.c fix()
+  const fixq = (v) => { v *= 4; return Math.max(-32767, Math.min(32767, Math.trunc(v + (v >= 0 ? 0.5 : -0.5)))); }; // as sim.c fix()
   function uploadRun(s, a0, cnt) { const first = Math.min(cnt, RING - a0); upload(s, a0, first); if (first < cnt) upload(s, 0, cnt - first); }
   // Lay body points toward the new head, one every `spacing`, exactly the way the
   // simulation builds its trail: the server sends only the head, never the points.
   function layTrail(s, x, y) {
     const sp = radius(mass[s]) * 0.42; let pc = pcOf[s], cnt = 0;
     for (; cnt < 8; cnt++) {
-      const j = (s * RING + ((pc - 1) & RMASK)) * 2, lx = trail[j] * 0.5, ly = trail[j + 1] * 0.5, dx = x - lx, dy = y - ly, d2 = dx * dx + dy * dy;
+      const j = (s * RING + ((pc - 1) & RMASK)) * 2, lx = trail[j] * 0.25, ly = trail[j + 1] * 0.25, dx = x - lx, dy = y - ly, d2 = dx * dx + dy * dy;
       if (d2 < sp * sp) break;
       const f = sp / Math.sqrt(d2), k = (s * RING + (pc & RMASK)) * 2;
       trail[k] = fixq(lx + dx * f); trail[k + 1] = fixq(ly + dy * f); pc++;
@@ -324,7 +324,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       let x, y;
       if (fl & 4) { // the whole body: when it comes into view (or after a resync)
         skin[s] = d.getUint8(o) & 127; tier[s] = d.getUint8(o + 1); // 0..11 presets, 12..127 the colour picker's shades
-        x = d.getInt16(o + 2, true) * 0.5; y = d.getInt16(o + 4, true) * 0.5; mass[s] = d.getUint16(o + 6, true) / 4;
+        x = d.getInt16(o + 2, true) * 0.25; y = d.getInt16(o + 4, true) * 0.25; mass[s] = d.getUint16(o + 6, true) / 4;
         const cnt = d.getUint16(o + 8, true); o += 10;
         const base = (pcOf[s] + RING) >>> 0; // a fresh stretch of the ring
         let px = d.getInt16(o, true), py = d.getInt16(o + 2, true); o += 4;
@@ -335,11 +335,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         pcOf[s] = (base + cnt) >>> 0; upload(s, 0, RING);
         hist[s].length = 0;
         const j = (s * RING + ((pcOf[s] - 1) & RMASK)) * 2;
-        if (x !== trail[j] * 0.5 || y !== trail[j + 1] * 0.5) angOf[s] = Math.atan2(y - trail[j + 1] * 0.5, x - trail[j] * 0.5);
+        if (x !== trail[j] * 0.25 || y !== trail[j + 1] * 0.25) angOf[s] = Math.atan2(y - trail[j + 1] * 0.25, x - trail[j] * 0.25);
       } else { // only the head (and the size when it changed)
         const h = hist[s], last = h[h.length - 1];
-        if (fl & 8) { x = d.getInt16(o, true) * 0.5; y = d.getInt16(o + 2, true) * 0.5; o += 4; }
-        else { x = (last ? last.x : 0) + d.getInt8(o) * 0.5; y = (last ? last.y : 0) + d.getInt8(o + 1) * 0.5; o += 2; }
+        if (fl & 8) { x = d.getInt16(o, true) * 0.25; y = d.getInt16(o + 2, true) * 0.25; o += 4; }
+        else { x = (last ? last.x : 0) + d.getInt8(o) * 0.25; y = (last ? last.y : 0) + d.getInt8(o + 1) * 0.25; o += 2; }
         if (fl & 16) { mass[s] = d.getUint16(o, true) / 4; o += 2;
           if (s === me && pred.on) pred.m = mass[s] - (lastBoostSent > 0 && mass[s] > 14 ? (3 + mass[s] * 0.003) * Math.max(0, srvNow - tick) / 60 : 0); } // (that server mass is from step `tick`)
         if (last && (x !== last.x || y !== last.y)) angOf[s] = Math.atan2(y - last.y, x - last.x);
@@ -468,11 +468,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         break;
       }
       case 4: { const s = d.getUint8(1), len = d.getUint8(2); pnames[s] = new TextDecoder().decode(new Uint8Array(d.buffer, d.byteOffset + 3, len)); human[s] = len ? 1 : human[s]; slotKey[s] = ""; break; }
-      case 5: // newer servers add the crash's step and head (Q1): the picture is drawn as at that moment
+      case 5: // newer servers add the crash's step and head (Q2): the picture is drawn as at that moment
         // the picture: what this screen showed when your head touched (taken on the spot), else
-        // the server's crash step (newer servers add its step and head, Q1)
+        // the server's crash step (newer servers add its step and head, Q2)
         deathPose = localShot && performance.now() - localShot.t < 1500 ? null :
-          d.byteLength >= 16 && me >= 0 ? { s: me, t: d.getUint32(8, true), x: d.getInt16(12, true) * 0.5, y: d.getInt16(14, true) * 0.5 } : null;
+          d.byteLength >= 16 && me >= 0 ? { s: me, t: d.getUint32(8, true), x: d.getInt16(12, true) * 0.25, y: d.getInt16(14, true) * 0.25 } : null;
         onDeath(d.getUint8(1), d.getUint16(2, true), d.getFloat32(4, true)); break;
       case 6: {
         miniList.length = 0;
@@ -558,7 +558,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       if (ex * ex + ey * ey > reach * reach) continue;
       const a = Math.max(R * 0.5, R - r * 0.5), fx = x + dx * a, fy = y + dy * a, t2 = (r * 0.8) ** 2, base = o * RING, pc = pcOf[o];
       for (let j = 0; j < n; j++) {
-        const i = (base + ((pc - 1 - j) >>> 0 & RMASK)) * 2, qx = trail[i] * 0.5 - fx, qy = trail[i + 1] * 0.5 - fy;
+        const i = (base + ((pc - 1 - j) >>> 0 & RMASK)) * 2, qx = trail[i] * 0.25 - fx, qy = trail[i + 1] * 0.25 - fy;
         if (qx * qx + qy * qy < t2) return true;
       }
     }
@@ -916,7 +916,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   // written just past it in the ring (real points overwrite them as they arrive).
   function extendBody(s, n) {
     const sp = radius(mass[s]) * 0.42, pc = pcOf[s];
-    let j = (s * RING + ((pc - 1) & RMASK)) * 2, cx = trail[j] * 0.5, cy = trail[j + 1] * 0.5, cnt = 0;
+    let j = (s * RING + ((pc - 1) & RMASK)) * 2, cx = trail[j] * 0.25, cy = trail[j + 1] * 0.25, cnt = 0;
     for (let i = 0; i < n && cnt < 64; i++) {
       let dx = pathX[i] - cx, dy = pathY[i] - cy, d = Math.hypot(dx, dy);
       while (d >= sp && cnt < 64) {
@@ -985,7 +985,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         // The drawn-only front of the body: a smooth curve from the real body's newest point to the
         // drawn head, leaving it along the drawn heading. (Laid along each new prediction, it bent
         // left and right with every re-aim.)
-        const j = (s * RING + ((pcOf[s] - 1) & RMASK)) * 2, x0 = trail[j] * 0.5, y0 = trail[j + 1] * 0.5;
+        const j = (s * RING + ((pcOf[s] - 1) & RMASK)) * 2, x0 = trail[j] * 0.25, y0 = trail[j + 1] * 0.25;
         const dx = hx[s] - x0, dy = hy[s] - y0, D = Math.hypot(dx, dy), cx = Math.cos(ha[s]), cy = Math.sin(ha[s]);
         if (D > 1) {
           const bx = dx * cx + dy * cy > 0 ? hx[s] - cx * D * 0.5 : (x0 + hx[s]) / 2, by = dx * cx + dy * cy > 0 ? hy[s] - cy * D * 0.5 : (y0 + hy[s]) / 2; // control point (else straight)
@@ -996,7 +996,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       } else haSok[s] = 0;
     }
   }
-  const TXY = (s, j) => { const i = (s * RING + ((pcOf[s] - 1 - j) >>> 0 & RMASK)) * 2; return [trail[i] * 0.5, trail[i + 1] * 0.5]; };
+  const TXY = (s, j) => { const i = (s * RING + ((pcOf[s] - 1 - j) >>> 0 & RMASK)) * 2; return [trail[i] * 0.25, trail[i + 1] * 0.25]; };
   function renderPrep(cx, cy, hw, hh, px) { // port of the offline renderPrep (sim.c)
     let nvis = 0, maxK = 0;
     for (let o = 0; o <= NS; o++) {

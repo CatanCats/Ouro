@@ -325,7 +325,7 @@ const FLOOR_RIM_COL = [.62, .17, .25];         // the world's edge: a thin red l
 // Honeycomb DOTS (one at each hex corner, 2 CSS px square): ~17x fewer pixels than lines, so
 // they can be brighter, and their colour tells where you are (free: worked out per dot).
 const FLOOR_DOT = [.21, .25, .37];             // dots: well lighter than the floor
-const FLOOR_DOT_EDGE = [.52, .14, .18];        // the last 1600 units before the edge: turning red
+const FLOOR_DOT_EDGE = [.52, .14, .18];        // the outer 20% of the world radius (1600 units at 8000): turning red
 const FOOD_GLOW = "1.7";                        // food halo radius, in pellet radii
 const FLOOR_RING_SEG = 128;                    // segments of each ring, spread over the part of the edge in view only
 const FLOOR_RING_SPAN = 1000;                  // landmark: every this many units from the middle, a circle of brighter dots
@@ -428,7 +428,7 @@ function createGL(canvas, E) {
     gl_Position=vec4(c.x,-c.y,0,1);
     float d=length(P), WR=uResWR.z;
     vec3 col=vec3(${FLOOR_DOT.join(",")});
-    col=mix(col, vec3(${FLOOR_DOT_EDGE.join(",")}), smoothstep(WR-1600.,WR-200.,d));
+    col=mix(col, vec3(${FLOOR_DOT_EDGE.join(",")}), smoothstep(WR*.8,WR*.975,d));
     // detail, free (per vertex, no extra pixels): each dot its own brightness, and a dotted
     // circle every FLOOR_RING_SPAN units from the middle (how far in you are)
     float h=fract(sin(dot(floor(P),vec2(12.9898,78.233)))*43758.5453);
@@ -445,7 +445,7 @@ function createGL(canvas, E) {
   const VS = `#version 300 es
   ${FRAME}
   ${PAL}
-  uniform highp usampler2D uFood;                         // pellets: x, y (Q1, as u16) | value | skin<<8 | born (u16)
+  uniform highp usampler2D uFood;                         // pellets: x, y (Q2, as u16) | value | skin<<8 | born (u16)
   out vec2 vL; out float vR; flat out uvec4 vI; flat out vec3 vC;
   // ONE plain draw, 6 vertices per pellet (tiny instances run badly, as the floor dots did).
   // The list holds the pellets of the cells in view; the rest of the margin is culled here.
@@ -454,7 +454,7 @@ function createGL(canvas, E) {
     uvec4 fw=texelFetch(uFood, ivec2(fi&1023, fi>>10), 0);
     ivec2 aP=ivec2((int(fw.x)<<16)>>16, (int(fw.y)<<16)>>16);
     uvec4 aB=uvec4(fw.z&255u, fw.z>>8, fw.w&255u, fw.w>>8);
-    vec2 p=vec2(aP)*.5, c0=p-uCamHalf.xy; float r=min(3.5+sqrt(float(aB.x)/16.)*2.6,15.);
+    vec2 p=vec2(aP)*.25, c0=p-uCamHalf.xy; float r=min(3.5+sqrt(float(aB.x)/16.)*2.6,15.);
     if(aB.x==0u || any(greaterThan(abs(c0),uCamHalf.zw+r*${FOOD_GLOW}+uPxTime.x*1.5))){ gl_Position=vec4(2,2,2,1); return; }
     vec2 q = vec2((k==1||k==4||k==5)?1.:-1., (k==2||k==3||k==5)?1.:-1.); // 2 triangles
     bool tiny = r/uPxTime.x < 1.6;                          // pellet under ~1.6 px: no halo
@@ -499,7 +499,7 @@ function createGL(canvas, E) {
   layout(location=2) in uvec4 aH2; // row, newest trail index, segments, skin|flags<<8
   out float vT, vV; out vec2 vDir; flat out uint vFl; flat out float vR, vNl; flat out vec3 vCA, vCB;
   const float CR=1./.42;
-  vec2 T(int k){ return vec2(texelFetch(uTrail, ivec2((int(aH2.y)-k)&${RING - 1}, int(aH2.x)), 0).rg)*.5; }
+  vec2 T(int k){ return vec2(texelFetch(uTrail, ivec2((int(aH2.y)-k)&${RING - 1}, int(aH2.x)), 0).rg)*.25; }
   vec2 fwd(){ return vec2(cos(aH1.z),sin(aH1.z)); }
   // Strip order: tail cap, body samples tail->head, head, head cap. All snakes share
   // one instanced draw sized for the longest, so spare vertices must be nearly free:
@@ -825,7 +825,7 @@ struct Mini { c: vec4f };
 @group(0) @binding(6) var<uniform> M: Mini;
 // skin palette (128 main, then 128 stripe colours): read once per vertex, passed to pixels flat
 @group(0) @binding(7) var<uniform> PAL: array<vec4f, 256>;
-@group(0) @binding(8) var<storage, read> foodW: array<u32>; // pellets, 2 words each: x | y<<16 (Q1), value | skin<<8 | born<<16
+@group(0) @binding(8) var<storage, read> foodW: array<u32>; // pellets, 2 words each: x | y<<16 (Q2), value | skin<<8 | born<<16
 const RM: i32 = ${RING - 1};
 const CR: f32 = 2.38095238;   // 1 / 0.42: circle radius in segment units
 const SP: f32 = 0.42;
@@ -875,7 +875,7 @@ struct HexO { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) col
   o.pos = vec4f(c.x, -c.y, 0., 1.);
   let d = length(P); let WR = F.resWR.z;
   var col = vec3f(${FLOOR_DOT.join(", ")});
-  col = mix(col, vec3f(${FLOOR_DOT_EDGE.join(", ")}), smoothstep(WR - 1600., WR - 200., d));
+  col = mix(col, vec3f(${FLOOR_DOT_EDGE.join(", ")}), smoothstep(WR * .8, WR * .975, d));
   // detail, free (per vertex): each dot its own brightness; a dotted circle every FLOOR_RING_SPAN units
   let h = fract(sin(dot(floor(P), vec2f(12.9898, 78.233))) * 43758.5453);
   let rg = select(1., 1.7, abs(((d + 23.) - ${FLOOR_RING_SPAN}. * floor((d + 23.) / ${FLOOR_RING_SPAN}.)) - 23.) < 23.);
@@ -888,7 +888,7 @@ struct HexO { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) col
 // ---------- food ----------
 struct FoodO { @builtin(position) pos: vec4f, @location(0) l: vec2f,
   @location(1) @interpolate(flat) r: f32, @location(2) @interpolate(flat) info: vec4u, @location(3) @interpolate(flat) col: vec3f };
-// ONE plain draw, 6 vertices per pellet, read straight from memory (x, y Q1 | value, skin,
+// ONE plain draw, 6 vertices per pellet, read straight from memory (x, y Q2 | value, skin,
 // born lo, born hi): tiny instances run badly on GPUs (as the floor dots did).
 // The list holds the pellets of the cells in view; the rest of the margin is culled here.
 @vertex fn vsFood(@builtin(vertex_index) vi: u32) -> FoodO {
@@ -896,7 +896,7 @@ struct FoodO { @builtin(position) pos: vec4f, @location(0) l: vec2f,
   let fi = ${FOOD_W0}u + (vi / 6u) * 2u; let w0 = foodW[fi]; let w1 = foodW[fi + 1u];
   let pq = vec2i(i32(w0 << 16u) >> 16u, i32(w0) >> 16u);
   let b = vec4u(w1 & 255u, (w1 >> 8u) & 255u, (w1 >> 16u) & 255u, w1 >> 24u);
-  let p = vec2f(pq) * .5; let r = min(3.5 + sqrt(f32(b.x) / 16.) * 2.6, 15.);
+  let p = vec2f(pq) * .25; let r = min(3.5 + sqrt(f32(b.x) / 16.) * 2.6, 15.);
   let c0 = p - F.camHalf.xy;
   if (b.x == 0u || any(abs(c0) > F.camHalf.zw + r * ${FOOD_GLOW} + F.pxTime.x * 1.5)) { o.pos = vec4f(2., 2., 2., 1.); return o; }
   let q = corner(vi % 6u) * 2. - 1.;                       // 2 triangles
@@ -930,7 +930,7 @@ struct RibO { @builtin(position) pos: vec4f, @location(0) t: f32, @location(1) v
   @location(5) @interpolate(flat) r: f32, @location(6) @interpolate(flat) nl: f32, @location(7) @interpolate(flat) cb: vec3f };
 fn T(h2: vec4u, k: i32) -> vec2f {
   let v = trail[h2.x * ${RING}u + u32((i32(h2.y) - k) & RM)];
-  return vec2f(f32(bitcast<i32>(v << 16u) >> 16u), f32(bitcast<i32>(v) >> 16u)) * .5;
+  return vec2f(f32(bitcast<i32>(v << 16u) >> 16u), f32(bitcast<i32>(v) >> 16u)) * .25;
 }
 fn fwd(h1: vec4f) -> vec2f { return vec2f(cos(h1.z), sin(h1.z)); }
 // Strip order: tail cap, body samples tail->head, head, head cap. All snakes share
@@ -1462,7 +1462,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   addEventListener("resize", resize);
 
   /* ---------------- mirror of what the server told us ---------------- */
-  let WR = 8000, me = -1, spectate = 1;
+  let WR = 4000, me = -1, spectate = 1;
   const alive = new Uint8Array(NS), skin = new Uint8Array(NS), tier = new Uint8Array(NS), human = new Uint8Array(NS), boost = new Uint8Array(NS);
   const segN = new Uint16Array(NS), pcOf = new Uint32Array(NS), mass = new Float32Array(NS), kills = new Uint16Array(NS);
   const hist = Array.from({ length: NS }, () => []); // [{t, x, y, a}] newest last
@@ -1473,14 +1473,14 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   const segsFor = (m) => Math.min(14 + Math.floor(3.6 * Math.sqrt(m)), RING - 1);
   const angOf = new Float32Array(NS);
   const aimH = new Float32Array(NS), aimT = new Float32Array(NS), aimOk = new Uint8Array(NS); // heading and steering target from the server (flag 32)
-  const fixq = (v) => { v *= 2; return Math.max(-32767, Math.min(32767, Math.trunc(v + (v >= 0 ? 0.5 : -0.5)))); }; // as sim.c fix()
+  const fixq = (v) => { v *= 4; return Math.max(-32767, Math.min(32767, Math.trunc(v + (v >= 0 ? 0.5 : -0.5)))); }; // as sim.c fix()
   function uploadRun(s, a0, cnt) { const first = Math.min(cnt, RING - a0); upload(s, a0, first); if (first < cnt) upload(s, 0, cnt - first); }
   // Lay body points toward the new head, one every `spacing`, exactly the way the
   // simulation builds its trail: the server sends only the head, never the points.
   function layTrail(s, x, y) {
     const sp = radius(mass[s]) * 0.42; let pc = pcOf[s], cnt = 0;
     for (; cnt < 8; cnt++) {
-      const j = (s * RING + ((pc - 1) & RMASK)) * 2, lx = trail[j] * 0.5, ly = trail[j + 1] * 0.5, dx = x - lx, dy = y - ly, d2 = dx * dx + dy * dy;
+      const j = (s * RING + ((pc - 1) & RMASK)) * 2, lx = trail[j] * 0.25, ly = trail[j + 1] * 0.25, dx = x - lx, dy = y - ly, d2 = dx * dx + dy * dy;
       if (d2 < sp * sp) break;
       const f = sp / Math.sqrt(d2), k = (s * RING + (pc & RMASK)) * 2;
       trail[k] = fixq(lx + dx * f); trail[k + 1] = fixq(ly + dy * f); pc++;
@@ -1611,7 +1611,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       let x, y;
       if (fl & 4) { // the whole body: when it comes into view (or after a resync)
         skin[s] = d.getUint8(o) & 127; tier[s] = d.getUint8(o + 1); // 0..11 presets, 12..127 the colour picker's shades
-        x = d.getInt16(o + 2, true) * 0.5; y = d.getInt16(o + 4, true) * 0.5; mass[s] = d.getUint16(o + 6, true) / 4;
+        x = d.getInt16(o + 2, true) * 0.25; y = d.getInt16(o + 4, true) * 0.25; mass[s] = d.getUint16(o + 6, true) / 4;
         const cnt = d.getUint16(o + 8, true); o += 10;
         const base = (pcOf[s] + RING) >>> 0; // a fresh stretch of the ring
         let px = d.getInt16(o, true), py = d.getInt16(o + 2, true); o += 4;
@@ -1622,11 +1622,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         pcOf[s] = (base + cnt) >>> 0; upload(s, 0, RING);
         hist[s].length = 0;
         const j = (s * RING + ((pcOf[s] - 1) & RMASK)) * 2;
-        if (x !== trail[j] * 0.5 || y !== trail[j + 1] * 0.5) angOf[s] = Math.atan2(y - trail[j + 1] * 0.5, x - trail[j] * 0.5);
+        if (x !== trail[j] * 0.25 || y !== trail[j + 1] * 0.25) angOf[s] = Math.atan2(y - trail[j + 1] * 0.25, x - trail[j] * 0.25);
       } else { // only the head (and the size when it changed)
         const h = hist[s], last = h[h.length - 1];
-        if (fl & 8) { x = d.getInt16(o, true) * 0.5; y = d.getInt16(o + 2, true) * 0.5; o += 4; }
-        else { x = (last ? last.x : 0) + d.getInt8(o) * 0.5; y = (last ? last.y : 0) + d.getInt8(o + 1) * 0.5; o += 2; }
+        if (fl & 8) { x = d.getInt16(o, true) * 0.25; y = d.getInt16(o + 2, true) * 0.25; o += 4; }
+        else { x = (last ? last.x : 0) + d.getInt8(o) * 0.25; y = (last ? last.y : 0) + d.getInt8(o + 1) * 0.25; o += 2; }
         if (fl & 16) { mass[s] = d.getUint16(o, true) / 4; o += 2;
           if (s === me && pred.on) pred.m = mass[s] - (lastBoostSent > 0 && mass[s] > 14 ? (3 + mass[s] * 0.003) * Math.max(0, srvNow - tick) / 60 : 0); } // (that server mass is from step `tick`)
         if (last && (x !== last.x || y !== last.y)) angOf[s] = Math.atan2(y - last.y, x - last.x);
@@ -1755,11 +1755,11 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         break;
       }
       case 4: { const s = d.getUint8(1), len = d.getUint8(2); pnames[s] = new TextDecoder().decode(new Uint8Array(d.buffer, d.byteOffset + 3, len)); human[s] = len ? 1 : human[s]; slotKey[s] = ""; break; }
-      case 5: // newer servers add the crash's step and head (Q1): the picture is drawn as at that moment
+      case 5: // newer servers add the crash's step and head (Q2): the picture is drawn as at that moment
         // the picture: what this screen showed when your head touched (taken on the spot), else
-        // the server's crash step (newer servers add its step and head, Q1)
+        // the server's crash step (newer servers add its step and head, Q2)
         deathPose = localShot && performance.now() - localShot.t < 1500 ? null :
-          d.byteLength >= 16 && me >= 0 ? { s: me, t: d.getUint32(8, true), x: d.getInt16(12, true) * 0.5, y: d.getInt16(14, true) * 0.5 } : null;
+          d.byteLength >= 16 && me >= 0 ? { s: me, t: d.getUint32(8, true), x: d.getInt16(12, true) * 0.25, y: d.getInt16(14, true) * 0.25 } : null;
         onDeath(d.getUint8(1), d.getUint16(2, true), d.getFloat32(4, true)); break;
       case 6: {
         miniList.length = 0;
@@ -1845,7 +1845,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       if (ex * ex + ey * ey > reach * reach) continue;
       const a = Math.max(R * 0.5, R - r * 0.5), fx = x + dx * a, fy = y + dy * a, t2 = (r * 0.8) ** 2, base = o * RING, pc = pcOf[o];
       for (let j = 0; j < n; j++) {
-        const i = (base + ((pc - 1 - j) >>> 0 & RMASK)) * 2, qx = trail[i] * 0.5 - fx, qy = trail[i + 1] * 0.5 - fy;
+        const i = (base + ((pc - 1 - j) >>> 0 & RMASK)) * 2, qx = trail[i] * 0.25 - fx, qy = trail[i + 1] * 0.25 - fy;
         if (qx * qx + qy * qy < t2) return true;
       }
     }
@@ -2203,7 +2203,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
   // written just past it in the ring (real points overwrite them as they arrive).
   function extendBody(s, n) {
     const sp = radius(mass[s]) * 0.42, pc = pcOf[s];
-    let j = (s * RING + ((pc - 1) & RMASK)) * 2, cx = trail[j] * 0.5, cy = trail[j + 1] * 0.5, cnt = 0;
+    let j = (s * RING + ((pc - 1) & RMASK)) * 2, cx = trail[j] * 0.25, cy = trail[j + 1] * 0.25, cnt = 0;
     for (let i = 0; i < n && cnt < 64; i++) {
       let dx = pathX[i] - cx, dy = pathY[i] - cy, d = Math.hypot(dx, dy);
       while (d >= sp && cnt < 64) {
@@ -2272,7 +2272,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         // The drawn-only front of the body: a smooth curve from the real body's newest point to the
         // drawn head, leaving it along the drawn heading. (Laid along each new prediction, it bent
         // left and right with every re-aim.)
-        const j = (s * RING + ((pcOf[s] - 1) & RMASK)) * 2, x0 = trail[j] * 0.5, y0 = trail[j + 1] * 0.5;
+        const j = (s * RING + ((pcOf[s] - 1) & RMASK)) * 2, x0 = trail[j] * 0.25, y0 = trail[j + 1] * 0.25;
         const dx = hx[s] - x0, dy = hy[s] - y0, D = Math.hypot(dx, dy), cx = Math.cos(ha[s]), cy = Math.sin(ha[s]);
         if (D > 1) {
           const bx = dx * cx + dy * cy > 0 ? hx[s] - cx * D * 0.5 : (x0 + hx[s]) / 2, by = dx * cx + dy * cy > 0 ? hy[s] - cy * D * 0.5 : (y0 + hy[s]) / 2; // control point (else straight)
@@ -2283,7 +2283,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
       } else haSok[s] = 0;
     }
   }
-  const TXY = (s, j) => { const i = (s * RING + ((pcOf[s] - 1 - j) >>> 0 & RMASK)) * 2; return [trail[i] * 0.5, trail[i + 1] * 0.5]; };
+  const TXY = (s, j) => { const i = (s * RING + ((pcOf[s] - 1 - j) >>> 0 & RMASK)) * 2; return [trail[i] * 0.25, trail[i + 1] * 0.25]; };
   function renderPrep(cx, cy, hw, hh, px) { // port of the offline renderPrep (sim.c)
     let nvis = 0, maxK = 0;
     for (let o = 0; o <= NS; o++) {
@@ -2433,7 +2433,7 @@ const BOT_NAMES = ["Noodle", "Slinky", "Viper", "Kaa", "Mamba", "Wiggles", "Nagi
         const gpu = R.gpuMs >= 0 ? `<b>${R.gpuMs.toFixed(2)} ms</b>` + (R.passMs ? " (" + R.passMs.map((v, i) => `${R.passNames[i]} ${v.toFixed(2)}`).join(" · ") + ")" : "") : R.canTime ? "…" : "n/a";
         const age = lastSnapAt ? Math.round(now - lastSnapAt) : -1;
         perfEl.innerHTML = `<b>${Math.round(fpsN / perfT)}</b> fps · <b>${R.name}</b> · online · CPU/frame: prep <b>${(prepMs / fpsN).toFixed(2)}</b> · draw <b>${(drawMs / fpsN).toFixed(2)}</b> ms` +
-          `<br>GPU ${gpu}<br>${foodHigh} food slots · ${frameOut[1]} snakes drawn · ping <b>${Math.round(rttMs)} ms</b> · smoothing <b>${Math.round(interpT * 1000 / 60)} ms</b> · download <b>${(bytesIn / perfT / 1024).toFixed(1)} KB/s</b> · last update ${age} ms ago` + ramLine() + `<br>version <b>2026-12-11 · 9bba1e1</b>`;
+          `<br>GPU ${gpu}<br>${foodHigh} food slots · ${frameOut[1]} snakes drawn · ping <b>${Math.round(rttMs)} ms</b> · smoothing <b>${Math.round(interpT * 1000 / 60)} ms</b> · download <b>${(bytesIn / perfT / 1024).toFixed(1)} KB/s</b> · last update ${age} ms ago` + ramLine() + `<br>version <b>2026-12-11 · 3b8982a</b>`;
       }
       perfT = 0; fpsN = 0; prepMs = drawMs = 0; bytesIn = 0;
     }

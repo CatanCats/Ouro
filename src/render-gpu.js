@@ -35,7 +35,7 @@ struct Mini { c: vec4f };
 @group(0) @binding(6) var<uniform> M: Mini;
 // skin palette (128 main, then 128 stripe colours): read once per vertex, passed to pixels flat
 @group(0) @binding(7) var<uniform> PAL: array<vec4f, 256>;
-@group(0) @binding(8) var<storage, read> foodW: array<u32>; // pellets, 2 words each: x | y<<16 (Q1), value | skin<<8 | born<<16
+@group(0) @binding(8) var<storage, read> foodW: array<u32>; // pellets, 2 words each: x | y<<16 (Q2), value | skin<<8 | born<<16
 const RM: i32 = ${RING - 1};
 const CR: f32 = 2.38095238;   // 1 / 0.42: circle radius in segment units
 const SP: f32 = 0.42;
@@ -85,7 +85,7 @@ struct HexO { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) col
   o.pos = vec4f(c.x, -c.y, 0., 1.);
   let d = length(P); let WR = F.resWR.z;
   var col = vec3f(${FLOOR_DOT.join(", ")});
-  col = mix(col, vec3f(${FLOOR_DOT_EDGE.join(", ")}), smoothstep(WR - 1600., WR - 200., d));
+  col = mix(col, vec3f(${FLOOR_DOT_EDGE.join(", ")}), smoothstep(WR * .8, WR * .975, d));
   // detail, free (per vertex): each dot its own brightness; a dotted circle every FLOOR_RING_SPAN units
   let h = fract(sin(dot(floor(P), vec2f(12.9898, 78.233))) * 43758.5453);
   let rg = select(1., 1.7, abs(((d + 23.) - ${FLOOR_RING_SPAN}. * floor((d + 23.) / ${FLOOR_RING_SPAN}.)) - 23.) < 23.);
@@ -98,7 +98,7 @@ struct HexO { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) col
 // ---------- food ----------
 struct FoodO { @builtin(position) pos: vec4f, @location(0) l: vec2f,
   @location(1) @interpolate(flat) r: f32, @location(2) @interpolate(flat) info: vec4u, @location(3) @interpolate(flat) col: vec3f };
-// ONE plain draw, 6 vertices per pellet, read straight from memory (x, y Q1 | value, skin,
+// ONE plain draw, 6 vertices per pellet, read straight from memory (x, y Q2 | value, skin,
 // born lo, born hi): tiny instances run badly on GPUs (as the floor dots did).
 // The list holds the pellets of the cells in view; the rest of the margin is culled here.
 @vertex fn vsFood(@builtin(vertex_index) vi: u32) -> FoodO {
@@ -106,7 +106,7 @@ struct FoodO { @builtin(position) pos: vec4f, @location(0) l: vec2f,
   let fi = ${FOOD_W0}u + (vi / 6u) * 2u; let w0 = foodW[fi]; let w1 = foodW[fi + 1u];
   let pq = vec2i(i32(w0 << 16u) >> 16u, i32(w0) >> 16u);
   let b = vec4u(w1 & 255u, (w1 >> 8u) & 255u, (w1 >> 16u) & 255u, w1 >> 24u);
-  let p = vec2f(pq) * .5; let r = min(3.5 + sqrt(f32(b.x) / 16.) * 2.6, 15.);
+  let p = vec2f(pq) * .25; let r = min(3.5 + sqrt(f32(b.x) / 16.) * 2.6, 15.);
   let c0 = p - F.camHalf.xy;
   if (b.x == 0u || any(abs(c0) > F.camHalf.zw + r * ${FOOD_GLOW} + F.pxTime.x * 1.5)) { o.pos = vec4f(2., 2., 2., 1.); return o; }
   let q = corner(vi % 6u) * 2. - 1.;                       // 2 triangles
@@ -140,7 +140,7 @@ struct RibO { @builtin(position) pos: vec4f, @location(0) t: f32, @location(1) v
   @location(5) @interpolate(flat) r: f32, @location(6) @interpolate(flat) nl: f32, @location(7) @interpolate(flat) cb: vec3f };
 fn T(h2: vec4u, k: i32) -> vec2f {
   let v = trail[h2.x * ${RING}u + u32((i32(h2.y) - k) & RM)];
-  return vec2f(f32(bitcast<i32>(v << 16u) >> 16u), f32(bitcast<i32>(v) >> 16u)) * .5;
+  return vec2f(f32(bitcast<i32>(v << 16u) >> 16u), f32(bitcast<i32>(v) >> 16u)) * .25;
 }
 fn fwd(h1: vec4f) -> vec2f { return vec2f(cos(h1.z), sin(h1.z)); }
 // Strip order: tail cap, body samples tail->head, head, head cap. All snakes share
