@@ -1,0 +1,36 @@
+# Builds the Ouro game server for the live server (Linux x86-64, Debian 12) and saves it,
+# with the pages from the same commit, as a download. It does not deploy anything and
+# needs no secrets. Run it by hand: Actions → Build server → Run workflow.
+name: Build server
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-22.04   # newer runners can make programs that don't start on Debian 12
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: online/server
+        run: |
+          export SERPENT_VERSION="${GITHUB_SHA::7}"
+          CC=clang SERPENT_PORTABLE=1 cargo build --release --locked
+      - name: Check that it starts
+        run: |
+          PORT=8099 BIND=127.0.0.1 WEB_ROOT="$PWD" online/server/target/release/serpent-server &
+          sleep 3
+          curl -fsS http://127.0.0.1:8099/status | tee status.json
+          grep -q "\"version\":\"${GITHUB_SHA::7}\"" status.json
+          kill %1
+      - name: Collect the files
+        run: |
+          mkdir out
+          cp online/server/target/release/serpent-server index.html offline.html out/
+          cd out && sha256sum serpent-server index.html offline.html | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ouro-server
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
